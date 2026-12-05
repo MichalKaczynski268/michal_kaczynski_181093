@@ -2,9 +2,17 @@
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 
+session_set_cookie_params([
+    'httponly' => true,
+    'samesite' => 'Lax',
+    'secure' => !empty($_SERVER['HTTPS']),
+]);
+session_start();
+
 $projekt = 'VolleyShop v1.7';
 
 require_once __DIR__ . '/showpage.php';
+require_once __DIR__ . '/contact.php';
 
 $idp = array_key_exists('idp', $_GET) ? $_GET['idp'] : '';
 
@@ -50,6 +58,34 @@ try {
     $blad = 'Strona jest chwilowo niedostępna. Spróbuj ponownie później.';
     $strona = null;
     $menu = [];
+}
+
+$kontaktWartosci = [];
+$kontaktKomunikat = '';
+$kontaktSukces = false;
+
+if ($strona !== null && $idp === 'kontakt') {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (!KontaktTokenPoprawny()) {
+            http_response_code(403);
+            exit('Brak dostępu.');
+        }
+
+        $wynik = WyslijMailKontakt($_POST['email'] ?? null, $_POST['temat'] ?? null, $_POST['tresc'] ?? null);
+
+        if ($wynik['kod'] === 303) {
+            header('Location: index.php?idp=kontakt', true, 303);
+            exit;
+        }
+
+        http_response_code($wynik['kod']);
+        $kontaktKomunikat = $wynik['komunikat'];
+        $kontaktWartosci = $wynik['wartosci'];
+    } elseif (isset($_SESSION['kontakt_potwierdzenie'])) {
+        unset($_SESSION['kontakt_potwierdzenie']);
+        $kontaktKomunikat = 'Dziękujemy, wiadomość została wysłana.';
+        $kontaktSukces = true;
+    }
 }
 ?>
 <!doctype html>
@@ -105,6 +141,10 @@ try {
 <?php
 if ($strona !== null) {
     echo $strona['page_content'];
+
+    if ($idp === 'kontakt') {
+        echo PokazKontakt($kontaktWartosci, $kontaktKomunikat, $kontaktSukces);
+    }
 } else {
     echo '<h1>' . htmlspecialchars($tytul, ENT_QUOTES, 'UTF-8') . '</h1>';
     echo '<p>' . htmlspecialchars($blad, ENT_QUOTES, 'UTF-8') . '</p>';

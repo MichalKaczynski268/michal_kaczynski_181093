@@ -203,3 +203,12 @@ textarea:focus-visible {
     box-sizing: border-box;
     flex-shrink: 0;
 }
+
+/* 12. Formularz kontaktowy (lab8) */
+.formularz-kontakt {
+    max-width: 480px;
+}
+
+.formularz-kontakt textarea {
+    min-height: 10rem;
+}
