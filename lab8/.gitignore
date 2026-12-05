@@ -1,0 +1,5 @@
+/cfg.php
+/admin/cfg_admin.php
+/vendor/
+.DS_Store
+/cfg_mail.php
