@@ -124,3 +124,63 @@ function WyslijMailKontakt(mixed $email, mixed $temat, mixed $tresc): array
     $_SESSION['kontakt_potwierdzenie'] = true;
     return ['kod' => 303, 'komunikat' => '', 'wartosci' => []];
 }
+
+function PrzypomnijHaslo(mixed $email): array
+{
+    require __DIR__ . '/cfg_mail.php';
+
+    if (!is_string($email)) {
+        return ['kod' => 400, 'komunikat' => 'Podaj poprawny adres e-mail.'];
+    }
+
+    $email = trim($email);
+    if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        return ['kod' => 400, 'komunikat' => 'Podaj poprawny adres e-mail.'];
+    }
+
+    $teraz = time();
+    $ostatnia = $_SESSION['reset_ostatnia'] ?? 0;
+    if (is_int($ostatnia) && $teraz - $ostatnia < 30) {
+        return ['kod' => 429, 'komunikat' => 'Poczekaj 30 sekund przed kolejną prośbą.'];
+    }
+    $_SESSION['reset_ostatnia'] = $teraz;
+
+    try {
+        require __DIR__ . '/cfg_auth.php';
+
+        $zapytanie = $pdo_auth->prepare('SELECT id, email FROM admin_accounts WHERE email = :email');
+        $zapytanie->bindValue(':email', $email, PDO::PARAM_STR);
+        $zapytanie->execute();
+        $konto = $zapytanie->fetch();
+
+        if ($konto !== false) {
+            $kod = bin2hex(random_bytes(32));
+            $skrot = hash('sha256', $kod);
+
+            $zapis = $pdo_auth->prepare(
+                'UPDATE admin_accounts
+                 SET reset_token_hash = :skrot,
+                     reset_expires_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 MINUTE)
+                 WHERE id = :id'
+            );
+            $zapis->bindValue(':skrot', $skrot, PDO::PARAM_STR);
+            $zapis->bindValue(':id', (int) $konto['id'], PDO::PARAM_INT);
+            $zapis->execute();
+
+            $link = rtrim($mail_adres_bazowy, '/') . '/reset_hasla.php?token=' . $kod;
+            $tresc = "Otrzymaliśmy prośbę o zmianę hasła do panelu.\n\n"
+                . "Aby ustawić nowe hasło, otwórz link (ważny 15 minut):\n"
+                . $link . "\n\n"
+                . "Jeśli to nie Ty, zignoruj tę wiadomość.";
+
+            if (!WyslijMailSmtp($konto['email'], 'Zmiana hasła do panelu', $tresc)) {
+                error_log('reset hasla: nie udalo sie wyslac wiadomosci');
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('reset hasla: ' . $e->getMessage());
+    }
+
+    $_SESSION['reset_potwierdzenie'] = true;
+    return ['kod' => 303, 'komunikat' => ''];
+}

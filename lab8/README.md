@@ -1,27 +1,32 @@
 # VolleyShop — Laboratorium 8 (v1.7)
 
-CMS sklepu z kontaktem i resetem hasła. Etap obecny: poczta testowa,
-PHPMailer i wspólna funkcja SMTP. Kontakt i reset hasła nie są jeszcze wdrożone.
+CMS sklepu z formularzem kontaktowym, logowaniem administratora z bazy
+i resetem hasła przez e-mail. Poczta jest testowa (Mailpit), wysyłka przez PHPMailer.
 
 ## Uruchomienie
 
 1. Skopiuj projekt do `htdocs/lab8`, uruchom Apache i MySQL w XAMPP.
 2. Zainstaluj zależności: `composer install` (lub `composer require phpmailer/phpmailer`,
    jeśli `vendor/` nie istnieje).
-3. Skopiuj `cfg.example.php` do `cfg.php`, `cfg_mail.example.php` do `cfg_mail.php`
-   i `admin/cfg_admin.example.php` do `admin/cfg_admin.php`, a potem uzupełnij dane lokalne.
-4. Odtwórz bazę ze skryptów w `sql/` w phpMyAdmin.
+3. Skopiuj `cfg.example.php` do `cfg.php`, `cfg_mail.example.php` do `cfg_mail.php`,
+   `cfg_auth.example.php` do `cfg_auth.php` oraz `admin/cfg_admin.example.php`
+   do `admin/cfg_admin.php`, a potem uzupełnij dane lokalne.
+4. Odtwórz bazę ze skryptów w `sql/` w phpMyAdmin (w tym `sql/08_admin.sql`).
 5. Uruchom Mailpit w osobnym terminalu:
    `mailpit --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025`
 6. Wiadomości wyświetlisz pod `http://127.0.0.1:8025`.
    Używaj wyłącznie fikcyjnych adresów, np. `kontakt@sklep.test`.
    Przekazywanie poczty na zewnątrz jest wyłączone.
 
-## Konfiguracja poczty
+## Konfiguracja
 
-`cfg_mail.php` zawiera adres nadawcy, odbiorcę kontaktu, host i port SMTP
-oraz bazowy adres aplikacji. Plik jest wykluczony z Git;
-w repozytorium znajduje się tylko `cfg_mail.example.php`.
+Pliki `cfg.php`, `cfg_mail.php`, `cfg_auth.php` i `admin/cfg_admin.php` zawierają dane
+lokalne i są wykluczone z Git. W repozytorium są tylko pliki `*.example.php`.
+
+- `cfg_mail.php`: adres nadawcy, odbiorca kontaktu, host i port SMTP oraz bazowy adres aplikacji.
+- `cfg_auth.php`: połączenie PDO konta `lab8_auth`, które ma wyłącznie uprawnienia
+  `SELECT` i `UPDATE` do tabeli `admin_accounts`.
+- `admin/cfg_admin.php`: połączenie PDO używane przez edycję podstron.
 
 ## Wspólna funkcja SMTP
 
@@ -29,7 +34,15 @@ w repozytorium znajduje się tylko `cfg_mail.example.php`.
 Łączy się z `127.0.0.1:1025` bez logowania i bez szyfrowania,
 wysyła tekst w UTF-8. Zwraca `true` po przyjęciu poczty przez SMTP albo `false`
 przy błędzie, który trafia do logu bez treści wiadomości.
-Funkcja będzie używana przez formularz kontaktowy i reset hasła.
+Używają jej formularz kontaktowy i reset hasła.
+
+## Logowanie administratora
+
+Dane konta są w tabeli `admin_accounts` (login, e-mail, `password_hash`,
+pola resetu, `session_version`). Panel `admin/admin.php` sprawdza hasło przez
+`password_verify()` na oddzielnym połączeniu PDO (`cfg_auth.php`).
+W sesji zapisywana jest wersja `session_version`. Jej zwiększenie w bazie
+unieważnia wszystkie wcześniejsze sesje administratora.
 
 ## Przebieg kontaktu i resetu hasła
 
@@ -69,19 +82,47 @@ Funkcja będzie używana przez formularz kontaktowy i reset hasła.
 4. Sukces tylko przy jednym zmienionym wierszu: 303 do logowania.
    Kod niepoprawny, zużyty lub wygasły: 400.
 
-## Testy (Zadanie 1)
+## Testy
 
-Środowisko: Apache/XAMPP, Mailpit, przeglądarka.
+Środowisko: Apache/XAMPP, Mailpit, phpMyAdmin, przeglądarka.
+
+### Zadanie 1 — poczta
 
 | Próba | Oczekiwane | Rzeczywiste |
 |---|---|---|
 | Wywołanie `WyslijMailSmtp()` z polskimi znakami | `true`, jedna wiadomość w Mailpit, poprawne znaki | Zgodne |
 | Odczyt podstron i panel admina w lab8 przed zmianami | Działa jak w lab7 | Zgodne |
 
-Plik testowy użyty do próby SMTP został usunięty.
+### Zadanie 2 — kontakt
 
-## Ograniczenia etapu
+| Próba | Oczekiwane | Rzeczywiste |
+|---|---|---|
+| Poprawny formularz | 303, wiadomość w Mailpit, potwierdzenie | Zgodne |
+| Nieprawidłowe dane | 400, wartości zachowane w formularzu | Zgodne |
+| Druga wiadomość w ciągu 30 s | 429 | Zgodne |
+| Wyłączony Mailpit (awaria SMTP) | 503, ogólny komunikat | Zgodne |
 
-Formularz kontaktowy, tabela `admin_accounts` i reset hasła zostaną
-opisane i przetestowane po wdrożeniu w kolejnych krokach.
-![alt text](image.png)
+![Formularz kontaktowy](image.png)
+
+### Zadanie 3 — logowanie z bazy
+
+| Próba | Oczekiwane | Rzeczywiste |
+|---|---|---|
+| Logowanie poprawnym hasłem | Dostęp do panelu | Zgodne |
+| Logowanie błędnym hasłem | Odmowa, brak dostępu do panelu | Zgodne |
+| Edycja i zapis podstrony po zalogowaniu | Zmiana zapisana w bazie | Zgodne |
+| Zwiększenie `session_version` w bazie, odświeżenie panelu | Wylogowanie, formularz logowania | Zgodne |
+
+### Zadanie 4 — reset hasła
+
+| Próba | Oczekiwane | Rzeczywiste |
+|---|---|---|
+| Prośba dla istniejącego adresu | Ogólny komunikat, wiadomość w Mailpit, skrót kodu i termin w bazie | Zgodne |
+| Prośba dla nieistniejącego adresu | Ten sam komunikat, brak wiadomości | Zgodne |
+| Nieprawidłowy adres e-mail | 400 | Zgodne |
+| Dwie prośby w ciągu 30 s | 429 | Zgodne |
+| Link z wiadomości | Formularz nowego hasła | Zgodne |
+| Hasła różne lub krótsze niż 12 znaków | 400, ponowny formularz | Zgodne |
+| Zmiana hasła | 303 do logowania, pola resetu `NULL`, `session_version` +1, logowanie nowym hasłem | Zgodne |
+| Ponowne użycie linku | 400, „Link jest nieprawidłowy lub wygasł.” | Zgodne |
+| Wygasły link (termin ustawiony godzinę wstecz) | 400, „Link jest nieprawidłowy lub wygasł.” | Zgodne |
