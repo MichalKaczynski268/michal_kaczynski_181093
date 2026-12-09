@@ -11,6 +11,7 @@ $projekt = 'VolleyShop v1.7';
 
 try {
     require __DIR__ . '/cfg_admin.php';
+    require __DIR__ . '/../cfg_auth.php';
 } catch (PDOException $e) {
     error_log('admin: ' . $e->getMessage());
     http_response_code(500);
@@ -44,9 +45,44 @@ function TokenPoprawny(): bool
         && hash_equals($_SESSION['csrf_admin'], $_POST['csrf']);
 }
 
+function WyczyscLogowaniePanelu(): void
+{
+    unset($_SESSION['admin_zalogowany'], $_SESSION['admin_id'], $_SESSION['admin_wersja']);
+}
+
 function Zalogowany(): bool
 {
-    return isset($_SESSION['admin_zalogowany']) && $_SESSION['admin_zalogowany'] === true;
+    global $pdo_auth;
+    static $wynik = null;
+
+    if ($wynik !== null) {
+        return $wynik;
+    }
+
+    $id = $_SESSION['admin_id'] ?? null;
+    $wersja = $_SESSION['admin_wersja'] ?? null;
+
+    if (($_SESSION['admin_zalogowany'] ?? false) !== true || !is_int($id) || !is_int($wersja)) {
+        WyczyscLogowaniePanelu();
+        return $wynik = false;
+    }
+
+    try {
+        $zapytanie = $pdo_auth->prepare('SELECT session_version FROM admin_accounts WHERE id = :id');
+        $zapytanie->bindValue(':id', $id, PDO::PARAM_INT);
+        $zapytanie->execute();
+        $konto = $zapytanie->fetch();
+    } catch (PDOException $e) {
+        error_log('admin: ' . $e->getMessage());
+        Odrzuc(500, 'Wystąpił błąd serwera.');
+    }
+
+    if ($konto === false || (int) $konto['session_version'] !== $wersja) {
+        WyczyscLogowaniePanelu();
+        return $wynik = false;
+    }
+
+    return $wynik = true;
 }
 
 function PoprawneId(mixed $wartosc): ?int
@@ -102,6 +138,7 @@ function FormularzLogowania(string $csrf, string $blad = ''): void
     echo '<input type="password" id="haslo" name="haslo" required>';
     echo '<button type="submit">Zaloguj</button>';
     echo '</form>';
+    echo '<p><a href="../reset_hasla.php">Nie pamiętam hasła</a></p>';
 }
 
 function PobierzPodstrone(PDO $pdo, int $id): array|false
@@ -218,9 +255,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!is_string($login) || !is_string($haslo)) {
             Odrzuc(400, 'Nieprawidłowe żądanie.');
         }
-        if (hash_equals($admin_login, $login) && password_verify($haslo, $admin_hash)) {
+
+        try {
+            $zapytanie = $pdo_auth->prepare(
+                'SELECT id, password_hash, session_version FROM admin_accounts WHERE login = :login'
+            );
+            $zapytanie->bindValue(':login', $login, PDO::PARAM_STR);
+            $zapytanie->execute();
+            $konto = $zapytanie->fetch();
+        } catch (PDOException $e) {
+            error_log('admin: ' . $e->getMessage());
+            Odrzuc(500, 'Wystąpił błąd serwera.');
+        }
+
+        $skrot = ($konto !== false) ? $konto['password_hash'] : password_hash('brak-konta', PASSWORD_DEFAULT);
+        $haslo_ok = password_verify($haslo, $skrot);
+
+        if ($konto !== false && $haslo_ok) {
             session_regenerate_id(true);
             $_SESSION['admin_zalogowany'] = true;
+            $_SESSION['admin_id'] = (int) $konto['id'];
+            $_SESSION['admin_wersja'] = (int) $konto['session_version'];
             $_SESSION['csrf_admin'] = bin2hex(random_bytes(32));
             header('Location: admin.php', true, 303);
             exit;
@@ -232,7 +287,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!Zalogowany()) {
             Odrzuc(403, 'Brak dostępu.');
         }
-        unset($_SESSION['admin_zalogowany'], $_SESSION['csrf_admin']);
+        WyczyscLogowaniePanelu();
+        unset($_SESSION['csrf_admin']);
         header('Location: admin.php', true, 303);
         exit;
     }
@@ -339,6 +395,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: admin.php', true, 303);
         exit;
     }
+}
+
+if (!isset($_SESSION['csrf_admin']) || !is_string($_SESSION['csrf_admin'])) {
+    $_SESSION['csrf_admin'] = bin2hex(random_bytes(32));
 }
 
 $komunikat = '';

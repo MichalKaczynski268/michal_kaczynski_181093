@@ -3,3 +3,4 @@
 /vendor/
 .DS_Store
 /cfg_mail.php
+/cfg_auth.php

@@ -84,3 +84,4 @@ Plik testowy użyty do próby SMTP został usunięty.
 
 Formularz kontaktowy, tabela `admin_accounts` i reset hasła zostaną
 opisane i przetestowane po wdrożeniu w kolejnych krokach.
+![alt text](image.png)

@@ -1,7 +1,6 @@
 <?php
 
-$admin_login = 'UZUPELNIJ_LOGIN';
-$admin_hash = 'UZUPELNIJ_SKROT_HASLA';
+
 
 $host = '127.0.0.1';
 $port = 3306;
