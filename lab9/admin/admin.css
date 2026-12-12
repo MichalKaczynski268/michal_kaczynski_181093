@@ -1,0 +1,22 @@
+.formularz-admin {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    max-width: 480px;
+}
+
+.formularz-admin label {
+    font-weight: 600;
+}
+
+.formularz-admin textarea {
+    min-height: 12rem;
+}
+
+.formularz-admin input[type="checkbox"] {
+    width: auto;
+}
+
+.formularz-admin input[readonly] {
+    background-color: var(--table-header-bg);
+}

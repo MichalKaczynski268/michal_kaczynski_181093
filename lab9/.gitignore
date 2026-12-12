@@ -1,0 +1,13 @@
+/cfg.php
+/admin/cfg_admin.php
+/vendor/
+.DS_Store
+/cfg_mail.php
+/cfg_auth.php
+*.log
+/logs/
+/backup/
+/*_dump.sql
+/*_backup.sql
+/mailpit-data/
+michal_kaczynski_181093/
