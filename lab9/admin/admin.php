@@ -7,7 +7,7 @@ session_set_cookie_params([
 ]);
 session_start();
 
-$projekt = 'VolleyShop v1.7';
+$projekt = 'VolleyShop v1.8';
 
 try {
     require __DIR__ . '/cfg_admin.php';
@@ -50,6 +50,15 @@ function WyczyscLogowaniePanelu(): void
     unset($_SESSION['admin_zalogowany'], $_SESSION['admin_id'], $_SESSION['admin_wersja']);
 }
 
+/**
+ * Sprawdza, czy sesja ma dostęp do panelu.
+ *
+ * @return bool True, gdy sesja jest oznaczona jako zalogowana, a
+ *         session_version w bazie zgadza się z wartością w sesji.
+ *         Skutek: gdy dostępu brak, usuwa tylko stan logowania panelu
+ *         (wybór produktu w sesji zostaje). Wynik jest zapamiętany na
+ *         czas żądania. Awaria bazy kończy żądanie kodem 500.
+ */
 function Zalogowany(): bool
 {
     global $pdo_auth;
@@ -83,6 +92,19 @@ function Zalogowany(): bool
     }
 
     return $wynik = true;
+}
+
+/**
+ * Wymusza zalogowanie przed chronioną operacją.
+ *
+ * @return void Nie zwraca wartości. Gdy Zalogowany() daje false, kończy
+ *         żądanie kodem 403 z komunikatem "Brak dostępu."
+ */
+function WymagajZalogowania(): void
+{
+    if (!Zalogowany()) {
+        Odrzuc(403, 'Brak dostępu.');
+    }
 }
 
 function PoprawneId(mixed $wartosc): ?int
@@ -284,9 +306,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($akcja === 'logout') {
-        if (!Zalogowany()) {
-            Odrzuc(403, 'Brak dostępu.');
-        }
+        WymagajZalogowania();
         WyczyscLogowaniePanelu();
         unset($_SESSION['csrf_admin']);
         header('Location: admin.php', true, 303);
@@ -294,9 +314,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($akcja === 'zapisz_edycje') {
-        if (!Zalogowany()) {
-            Odrzuc(403, 'Brak dostępu.');
-        }
+        WymagajZalogowania();
 
         $id = PoprawneId($_POST['id'] ?? null);
         if ($id === null) {
@@ -332,9 +350,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($akcja === 'zapisz_nowa') {
-        if (!Zalogowany()) {
-            Odrzuc(403, 'Brak dostępu.');
-        }
+        WymagajZalogowania();
 
         $alias = $_POST['alias'] ?? null;
         if (!is_string($alias) || !preg_match('/^[a-z0-9-]{1,20}$/D', $alias)) {
@@ -365,9 +381,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($akcja === 'usun') {
-        if (!Zalogowany()) {
-            Odrzuc(403, 'Brak dostępu.');
-        }
+        WymagajZalogowania();
 
         $id = PoprawneId($_POST['id'] ?? null);
         if ($id === null) {
