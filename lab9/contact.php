@@ -81,32 +81,72 @@ function PokazKontakt(array $wartosci = [], string $komunikat = '', bool $sukces
     return $html;
 }
 
+/**
+ * Sprawdza pola formularza kontaktowego.
+ *
+ * @param mixed $email Wartość pola e-mail z $_POST.
+ * @param mixed $temat Wartość pola temat z $_POST.
+ * @param mixed $tresc Wartość pola treść z $_POST.
+ * @return array{dane: array<string, string>, blad: ?string} Przycięte
+ *         wartości oraz komunikat błędu albo null, gdy dane są poprawne.
+ *         Nie wysyła poczty i nie zmienia sesji.
+ */
+function WalidujPolaKontaktu(mixed $email, mixed $temat, mixed $tresc): array
+{
+    $puste = ['email' => '', 'temat' => '', 'tresc' => ''];
+
+    if (!is_string($email) || !is_string($temat) || !is_string($tresc)) {
+        return ['dane' => $puste, 'blad' => 'Nieprawidłowe dane.'];
+    }
+
+    $dane = [
+        'email' => trim($email),
+        'temat' => trim($temat),
+        'tresc' => trim($tresc),
+    ];
+
+    if (filter_var($dane['email'], FILTER_VALIDATE_EMAIL) === false) {
+        return ['dane' => $dane, 'blad' => 'Podaj poprawny adres e-mail.'];
+    }
+
+    $dlugoscTematu = mb_strlen($dane['temat'], 'UTF-8');
+    if ($dlugoscTematu < 3 || $dlugoscTematu > 120) {
+        return ['dane' => $dane, 'blad' => 'Temat musi mieć od 3 do 120 znaków.'];
+    }
+
+    $dlugoscTresci = mb_strlen($dane['tresc'], 'UTF-8');
+    if ($dlugoscTresci < 10 || $dlugoscTresci > 2000) {
+        return ['dane' => $dane, 'blad' => 'Treść musi mieć od 10 do 2000 znaków.'];
+    }
+
+    return ['dane' => $dane, 'blad' => null];
+}
+
+/**
+ * Obsługuje wysyłkę formularza kontaktowego.
+ *
+ * @param mixed $email Wartość pola e-mail z $_POST.
+ * @param mixed $temat Wartość pola temat z $_POST.
+ * @param mixed $tresc Wartość pola treść z $_POST.
+ * @return array{kod: int, komunikat: string, wartosci: array<string, string>}
+ *         Kod 400 (błędne dane), 429 (zbyt szybko), 503 (awaria SMTP)
+ *         albo 303 (wysłano). Skutki: zapisuje czas próby w sesji,
+ *         wysyła wiadomość przez SMTP i ustawia potwierdzenie w sesji.
+ */
 function WyslijMailKontakt(mixed $email, mixed $temat, mixed $tresc): array
 {
     require __DIR__ . '/cfg_mail.php';
 
-    $wartosci = ['email' => '', 'temat' => '', 'tresc' => ''];
+    $wynik = WalidujPolaKontaktu($email, $temat, $tresc);
+    $wartosci = $wynik['dane'];
 
-    if (!is_string($email) || !is_string($temat) || !is_string($tresc)) {
-        return ['kod' => 400, 'komunikat' => 'Nieprawidłowe dane.', 'wartosci' => $wartosci];
+    if ($wynik['blad'] !== null) {
+        return ['kod' => 400, 'komunikat' => $wynik['blad'], 'wartosci' => $wartosci];
     }
 
-    $email = trim($email);
-    $temat = trim($temat);
-    $tresc = trim($tresc);
-    $wartosci = ['email' => $email, 'temat' => $temat, 'tresc' => $tresc];
-
-    if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-        return ['kod' => 400, 'komunikat' => 'Podaj poprawny adres e-mail.', 'wartosci' => $wartosci];
-    }
-    $dTemat = mb_strlen($temat, 'UTF-8');
-    if ($dTemat < 3 || $dTemat > 120) {
-        return ['kod' => 400, 'komunikat' => 'Temat musi mieć od 3 do 120 znaków.', 'wartosci' => $wartosci];
-    }
-    $dTresc = mb_strlen($tresc, 'UTF-8');
-    if ($dTresc < 10 || $dTresc > 2000) {
-        return ['kod' => 400, 'komunikat' => 'Treść musi mieć od 10 do 2000 znaków.', 'wartosci' => $wartosci];
-    }
+    $email = $wartosci['email'];
+    $temat = $wartosci['temat'];
+    $tresc = $wartosci['tresc'];
 
     $teraz = time();
     $ostatnia = $_SESSION['kontakt_ostatnia'] ?? 0;
