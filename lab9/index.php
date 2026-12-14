@@ -9,7 +9,7 @@ session_set_cookie_params([
 ]);
 session_start();
 
-$projekt = 'VolleyShop v1.7';
+$projekt = 'VolleyShop v1.8';
 
 require_once __DIR__ . '/showpage.php';
 require_once __DIR__ . '/contact.php';
