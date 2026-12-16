@@ -80,3 +80,54 @@ Różnicę dla jednej refaktoryzacji pokazują commity `dfad83b` (kontakt) i `e3
 Próba 3 potwierdza, że po wydzieleniu `WalidujPolaKontaktu()` wysyłka i kody odpowiedzi
 działają jak wcześniej. Próba 2 potwierdza, że `WymagajZalogowania()` nadal blokuje dostęp
 po wylogowaniu.
+
+
+## Zadanie 3: przepływ danych
+
+### 1. Odczyt podstrony
+
+- Żądanie: `GET index.php?idp=<alias>`. Brak lub pusty `idp` oznacza alias `glowna`.
+- Wejście: `$_GET['idp']`.
+- Sprawdzenie: `index.php` wymaga tekstu o formacie `[a-z0-9-]{1,20}`. Dane trafiają do `PokazPodstrone()` w `showpage.php`.
+- Baza: `SELECT id, page_title, page_content FROM page_list WHERE alias = :alias AND status = 1 LIMIT 1`
+  przez `prepare()` i `execute()`. Menu: `SELECT alias, page_title FROM page_list WHERE status = 1 ORDER BY id`.
+- Wynik: znaleziony rekord daje stronę (200). Brak rekordu lub zły alias daje 404, a błąd bazy 500
+  z ogólnym komunikatem. Tytuł i alias w HTML są kodowane przez `htmlspecialchars()`.
+
+### 2. Zapis edycji w CMS
+
+- Żądanie: `POST admin/admin.php`, `akcja=zapisz_edycje`.
+- Wejście: `csrf`, `id`, `tytul`, `tresc`, opcjonalnie `publikacja`.
+- Sprawdzenie, w kolejności: `TokenPoprawny()` (403), `WymagajZalogowania()` (403),
+  `PoprawneId()` (400), `WalidujPodstrone()` (400; tytuł 1-255 znaków, `publikacja` tylko `1`,
+  treść oczyszczona przez HTML Purifier, do 60000 bajtów).
+- Baza: `PobierzPodstrone()` (SELECT po `id`), potem `UPDATE page_list SET page_title, page_content, status WHERE id = :id`
+  przez `prepare()` i `execute()`.
+- Wynik: sukces to 303 na `admin.php` z komunikatem „Zapisano zmiany.”. Błędy: 403, 400, 404 (brak rekordu),
+  409 (próba wyłączenia strony głównej), 500 (błąd bazy).
+
+### 3. Wysyłka formularza kontaktowego
+
+- Żądanie: `POST index.php?idp=kontakt`.
+- Wejście: `csrf`, `email`, `temat`, `tresc`.
+- Sprawdzenie: `KontaktTokenPoprawny()` (403), `WalidujPolaKontaktu()` w `WyslijMailKontakt()` (400),
+  limit 30 sekund między wiadomościami (429).
+- Poczta: `WyslijMailSmtp()` wysyła przez SMTP. Nadawca i odbiorca pochodzą z `cfg_mail.php`,
+  a e-mail klienta po walidacji służy tylko jako `Reply-To`. Baza nie jest używana.
+- Wynik: sukces to 303 na `index.php?idp=kontakt` i potwierdzenie z sesji. Błędy: 403, 400, 429, 503 (awaria SMTP).
+
+### 4. Ustawienie nowego hasła
+
+- Żądania: `GET reset_hasla.php?token=<kod>` pokazuje formularz, a `POST reset_hasla.php`
+  z `akcja=zmien` zapisuje hasło.
+- Wejście POST: `csrf`, `token`, `haslo`, `haslo2`.
+- Sprawdzenie: `ResetTokenPoprawny()` (403), `KodMaPoprawnyFormat()` (64 znaki szesnastkowe), zgodność haseł,
+  długość 12 znaków, najwyżej 72 bajty (400).
+- Baza: jedno `UPDATE admin_accounts SET password_hash = :hash, reset_token_hash = NULL, reset_expires_at = NULL,
+  session_version = session_version + 1 WHERE reset_token_hash = :skrot AND reset_expires_at > UTC_TIMESTAMP()`.
+  Kod jest zapisany w bazie jako skrót SHA-256.
+- Wynik: gdy zmieniono dokładnie jeden wiersz, jest 303 na `admin/admin.php`. W innym razie 400
+  „Link jest nieprawidłowy lub wygasł.”, a błąd bazy daje 500.
+- Dlaczego GET nie zużywa kodu: otwarcie linku tylko sprawdza ważność kodu (`SELECT`) i pokazuje formularz.
+  Kod zużywa dopiero POST z `UPDATE`, więc przypadkowe otwarcie linku (np. przez skaner poczty)
+  nie unieważnia go.
