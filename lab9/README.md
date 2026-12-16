@@ -1,128 +1,82 @@
-# VolleyShop — Laboratorium 8 (v1.7)
+# VolleyShop - lab9 (v1.8)
 
-CMS sklepu z formularzem kontaktowym, logowaniem administratora z bazy
-i resetem hasła przez e-mail. Poczta jest testowa (Mailpit), wysyłka przez PHPMailer.
+Projekt: sklep z CMS, katalogiem, formularzem kontaktowym i resetem hasła administratora.
+Wersja stanu wyjściowego: v1.7 (po zmianach: v1.8).
 
 ## Uruchomienie
 
-1. Skopiuj projekt do `htdocs/lab8`, uruchom Apache i MySQL w XAMPP.
-2. Zainstaluj zależności: `composer install` (lub `composer require phpmailer/phpmailer`,
-   jeśli `vendor/` nie istnieje).
-3. Skopiuj `cfg.example.php` do `cfg.php`, `cfg_mail.example.php` do `cfg_mail.php`,
-   `cfg_auth.example.php` do `cfg_auth.php` oraz `admin/cfg_admin.example.php`
-   do `admin/cfg_admin.php`, a potem uzupełnij dane lokalne.
-4. Odtwórz bazę ze skryptów w `sql/` w phpMyAdmin (w tym `sql/08_admin.sql`).
-5. Uruchom Mailpit w osobnym terminalu:
-   `mailpit --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025`
-6. Wiadomości wyświetlisz pod `http://127.0.0.1:8025`.
-   Używaj wyłącznie fikcyjnych adresów, np. `kontakt@sklep.test`.
-   Przekazywanie poczty na zewnątrz jest wyłączone.
+1. Skopiuj `lab8` do `htdocs/lab9`, uruchom Apache i MySQL w XAMPP.
+2. Utwórz odrębną kopię bazy z danymi testowymi, zachowaj tabele `page_list` i `admin_accounts`.
+3. Skopiuj pliki `*.example.php` do lokalnych konfiguracji i uzupełnij dane PDO oraz adres aplikacji dla poczty.
+4. Uruchom Mailpit: `mailpit --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025` (interfejs: http://127.0.0.1:8025).
+5. Zainstaluj zależności: `composer install`.
 
-## Konfiguracja
+Lokalne konfiguracje, logi i kopie bazy z danymi są w `.gitignore`. W repozytorium nie ma haseł, skrótów haseł, kodów ani linków resetujących.
 
-Pliki `cfg.php`, `cfg_mail.php`, `cfg_auth.php` i `admin/cfg_admin.php` zawierają dane
-lokalne i są wykluczone z Git. W repozytorium są tylko pliki `*.example.php`.
+## Próby przed i po zmianach
 
-- `cfg_mail.php`: adres nadawcy, odbiorca kontaktu, host i port SMTP oraz bazowy adres aplikacji.
-- `cfg_auth.php`: połączenie PDO konta `lab8_auth`, które ma wyłącznie uprawnienia
-  `SELECT` i `UPDATE` do tabeli `admin_accounts`.
-- `admin/cfg_admin.php`: połączenie PDO używane przez edycję podstron.
+Kody HTTP sprawdzano w panelu Sieć, wiadomości w Mailpit. Próby przed zmianami (v1.7): 12.12.2026. Próby po zmianach (v1.8): z tych samych danych testowych.
 
-## Wspólna funkcja SMTP
+| # | Próba | Kroki | Oczekiwany wynik | Wynik przed (v1.7) | Wynik po (v1.8) | Różnica |
+|---|-------|-------|------------------|--------------------|-----------------|---------|
+| 1 | Widoki i katalog | Strona główna, Filmy, nieznany alias, AJAX do `status.php`, filtr w `lab4.php`, odświeżenie | Strony, style i AJAX działają; nieznany alias 404; katalog filtruje i zapamiętuje wybór | Zgodnie z oczekiwaniem | Zgodnie z oczekiwaniem | brak |
+| 2 | Edycja i dostęp do CMS | Zapis szkicu, sprawdzenie menu, publikacja, wylogowanie, ten sam adres edycji | Szkic poza menu do publikacji; po publikacji w menu; po wylogowaniu brak formularza | Zgodnie z oczekiwaniem | Zgodnie z oczekiwaniem | brak |
+| 3 | Kontakt i poczta | Poprawny POST, odświeżenie potwierdzenia, wyłączony Mailpit i ponowna wysyłka po limicie, ponowne włączenie Mailpit | POST 303 i potwierdzenie; 1 nowa wiadomość; odświeżenie bez nowej wiadomości; przy wyłączonym Mailpit 503 | Zgodnie z oczekiwaniem (303, 1 wiadomość, brak ponowienia, 503) | Zgodnie z oczekiwaniem (303, 1 wiadomość, brak ponowienia, 503) | brak |
+| 4 | Reset hasła i sesja | Profil 1: logowanie i wybór w katalogu; profil 2: reset przez link z Mailpit; ponowne użycie linku; logowanie nowym hasłem; odświeżenie profilu 1 | Użyty link 400; nowe hasło działa; profil 1 traci dostęp do panelu, wybór w katalogu zostaje | Zgodnie z oczekiwaniem | Zgodnie z oczekiwaniem | brak |
+| 5 | Błąd danych przy edycji | Zalogowany: `admin.php?widok=edytuj&id=0` | 400 i brak zmian w bazie | Zgodnie z oczekiwaniem (400, treści bez zmian) | Zgodnie z oczekiwaniem (400, treści bez zmian) | brak |
 
-`WyslijMailSmtp()` w `contact.php` używa PHPMailer przez autoloader Composera.
-Łączy się z `127.0.0.1:1025` bez logowania i bez szyfrowania,
-wysyła tekst w UTF-8. Zwraca `true` po przyjęciu poczty przez SMTP albo `false`
-przy błędzie, który trafia do logu bez treści wiadomości.
-Używają jej formularz kontaktowy i reset hasła.
+## Zadanie 2: refaktoryzacja (v1.8)
 
-## Logowanie administratora
+### Zmienione funkcje
 
-Dane konta są w tabeli `admin_accounts` (login, e-mail, `password_hash`,
-pola resetu, `session_version`). Panel `admin/admin.php` sprawdza hasło przez
-`password_verify()` na oddzielnym połączeniu PDO (`cfg_auth.php`).
-W sesji zapisywana jest wersja `session_version`. Jej zwiększenie w bazie
-unieważnia wszystkie wcześniejsze sesje administratora.
+- `contact.php`, `WalidujPolaKontaktu($email, $temat, $tresc)`: nowa funkcja. Sprawdza,
+  czy pola są tekstem, przycina je i waliduje e-mail (`FILTER_VALIDATE_EMAIL`), temat
+  (3-120 znaków) oraz treść (10-2000 znaków). Zwraca tablicę `dane` (przycięte wartości)
+  i `blad` (komunikat albo `null`). Nie wysyła poczty i nie zmienia sesji.
+- `contact.php`, `WyslijMailKontakt($email, $temat, $tresc)`: zmieniona. Zamiast
+  własnych warunków wywołuje `WalidujPolaKontaktu()`. Przy błędzie zwraca kod 400
+  z komunikatem i wpisanymi wartościami. Dalej pilnuje limitu 30 sekund (429), wysyła
+  pocztę przez SMTP (503 przy awarii) i przy sukcesie zwraca 303.
+- `admin/admin.php`, `WymagajZalogowania()`: nowa funkcja. Wywołuje `Zalogowany()` i przy
+  braku dostępu kończy żądanie kodem 403 z komunikatem "Brak dostępu.". Używana w akcjach
+  `logout`, `zapisz_edycje`, `zapisz_nowa` i `usun`.
+- `admin/admin.php`, `Zalogowany()`: bez zmiany działania, dodany PHPDoc. Sprawdza flagę
+  logowania i zgodność `session_version` z bazą. Gdy dostępu brak, czyści tylko stan
+  logowania panelu, więc wybór produktu w sesji zostaje.
+- `index.php` i `admin/admin.php`: oznaczenie wersji `v1.8` w stopce.
 
-## Przebieg kontaktu i resetu hasła
+### Co stało się czytelniejsze
 
-### Zasady wspólne
-- Każdy POST sprawdza token CSRF z sesji. Brak lub błąd: 403.
-- Po poprawnym POST: przekierowanie 303, potwierdzenie po GET.
-- Limit: jedna poprawna próba na 30 sekund w sesji,
-  osobno dla kontaktu i prośby o link. Zbyt wczesna próba: 429.
-- Zapytania SQL używają parametrów PDO.
+- Reguły walidacji kontaktu są w jednej funkcji bez zależności od poczty i sesji.
+  `WyslijMailKontakt()` zajmuje się już tylko limitem, wysyłką i kodem wyniku.
+- Cztery powtórzone bloki `if (!Zalogowany()) { Odrzuc(403, ...); }` w panelu zastąpiło
+  jedno wywołanie `WymagajZalogowania()`. Zmiana komunikatu lub kodu wymaga teraz
+  poprawki w jednym miejscu.
+- Sprawdzanie tokenu CSRF pozostało przed zmianą danych, bez zmian.
 
-### Kontakt
-1. GET pokazuje formularz (`email`, `temat`, `tresc`, token CSRF).
-2. POST: CSRF (403), limit (429), walidacja po przycięciu:
-   e-mail przez `FILTER_VALIDATE_EMAIL`, temat 3–120 znaków, treść 10–2000 znaków,
-   tablice odrzucane. Błąd: 400 i ponowne wyświetlenie wartości przez `htmlspecialchars()`.
-3. `From` i `To` z konfiguracji, adres klienta tylko w `Reply-To`,
-   stały temat w nagłówku, temat klienta w treści.
-4. Sukces: 303 i potwierdzenie po GET. Awaria SMTP: 503 i ogólny komunikat.
+### PHPDoc
 
-### Prośba o link do resetu
-1. GET pokazuje formularz z adresem e-mail.
-2. POST: CSRF (403), poprawność adresu (400), limit (429).
-3. Dalej zawsze 303 i ten sam komunikat, także dla nieznanego adresu i awarii SMTP;
-   błąd SMTP trafia tylko do logu.
-4. Dla znalezionego konta: kod `bin2hex(random_bytes(32))`, w bazie tylko skrót SHA-256
-   i termin 15 minut (UTC). Nowa prośba zastępuje poprzedni kod.
-5. Link `reset_hasla.php?token=KOD` jest wysyłany tylko na e-mail konta.
-   Hasło nie jest wysyłane.
+Komentarze `/** ... */` z wejściem, wynikiem i skutkiem mają: `WalidujPolaKontaktu()`,
+`WyslijMailKontakt()` (skutki: zapis czasu próby w sesji, wysłanie poczty, potwierdzenie
+w sesji), `Zalogowany()` i `WymagajZalogowania()` (skutek: kończy żądanie kodem 403).
 
-### Ustawienie nowego hasła
-1. GET z ważnym kodem pokazuje dwa pola hasła i nie zużywa linku
-   (`Cache-Control: no-store`, `Referrer-Policy: no-referrer`).
-2. POST bez parametrów w adresie: CSRF (403), format kodu (64 znaki szesnastkowe),
-   zgodność haseł, długość 12 znaków lub więcej i najwyżej 72 bajty. Błąd: 400.
-3. Jeden `UPDATE` zapisuje `password_hash()`, zeruje pola resetu i zwiększa
-   `session_version`. `WHERE` wymaga zgodnego skrótu kodu i terminu po `UTC_TIMESTAMP()`.
-4. Sukces tylko przy jednym zmienionym wierszu: 303 do logowania.
-   Kod niepoprawny, zużyty lub wygasły: 400.
+### Styl kodu (PHP-FIG)
 
-## Testy
+W zmienianych funkcjach: 4 spacje na poziom wcięcia, bez tabulatorów, jedna instrukcja
+w wierszu, klamra otwierająca deklaracji funkcji w następnym wierszu. Nowe funkcje mają
+opisowe nazwy (`WalidujPolaKontaktu`, `WymagajZalogowania`).
 
-Środowisko: Apache/XAMPP, Mailpit, phpMyAdmin, przeglądarka.
+### Uzasadnienie wyboru
 
-### Zadanie 1 — poczta
+W labie 8 `Zalogowany()` już łączyła sprawdzenie flagi logowania i `session_version`,
+więc ta część nie wymagała wydzielania. Powtórzenie było w użyciu: każda chroniona akcja
+POST miała własny blok `if` z kodem 403. Wydzieliłem go do `WymagajZalogowania()`.
+W kontakcie `WyslijMailKontakt()` łączyła walidację z limitem i wysyłką, dlatego
+walidację oddzieliłem do osobnej funkcji.
 
-| Próba | Oczekiwane | Rzeczywiste |
-|---|---|---|
-| Wywołanie `WyslijMailSmtp()` z polskimi znakami | `true`, jedna wiadomość w Mailpit, poprawne znaki | Zgodne |
-| Odczyt podstron i panel admina w lab8 przed zmianami | Działa jak w lab7 | Zgodne |
+### Test potwierdzający
 
-### Zadanie 2 — kontakt
-
-| Próba | Oczekiwane | Rzeczywiste |
-|---|---|---|
-| Poprawny formularz | 303, wiadomość w Mailpit, potwierdzenie | Zgodne |
-| Nieprawidłowe dane | 400, wartości zachowane w formularzu | Zgodne |
-| Druga wiadomość w ciągu 30 s | 429 | Zgodne |
-| Wyłączony Mailpit (awaria SMTP) | 503, ogólny komunikat | Zgodne |
-
-![Formularz kontaktowy](image.png)
-
-### Zadanie 3 — logowanie z bazy
-
-| Próba | Oczekiwane | Rzeczywiste |
-|---|---|---|
-| Logowanie poprawnym hasłem | Dostęp do panelu | Zgodne |
-| Logowanie błędnym hasłem | Odmowa, brak dostępu do panelu | Zgodne |
-| Edycja i zapis podstrony po zalogowaniu | Zmiana zapisana w bazie | Zgodne |
-| Zwiększenie `session_version` w bazie, odświeżenie panelu | Wylogowanie, formularz logowania | Zgodne |
-
-### Zadanie 4 — reset hasła
-
-| Próba | Oczekiwane | Rzeczywiste |
-|---|---|---|
-| Prośba dla istniejącego adresu | Ogólny komunikat, wiadomość w Mailpit, skrót kodu i termin w bazie | Zgodne |
-| Prośba dla nieistniejącego adresu | Ten sam komunikat, brak wiadomości | Zgodne |
-| Nieprawidłowy adres e-mail | 400 | Zgodne |
-| Dwie prośby w ciągu 30 s | 429 | Zgodne |
-| Link z wiadomości | Formularz nowego hasła | Zgodne |
-| Hasła różne lub krótsze niż 12 znaków | 400, ponowny formularz | Zgodne |
-| Zmiana hasła | 303 do logowania, pola resetu `NULL`, `session_version` +1, logowanie nowym hasłem | Zgodne |
-| Ponowne użycie linku | 400, „Link jest nieprawidłowy lub wygasł.” | Zgodne |
-| Wygasły link (termin ustawiony godzinę wstecz) | 400, „Link jest nieprawidłowy lub wygasł.” | Zgodne |
+Różnicę dla jednej refaktoryzacji pokazują commity `dfad83b` (kontakt) i `e371a29` (panel).
+Próba 3 potwierdza, że po wydzieleniu `WalidujPolaKontaktu()` wysyłka i kody odpowiedzi
+działają jak wcześniej. Próba 2 potwierdza, że `WymagajZalogowania()` nadal blokuje dostęp
+po wylogowaniu.
