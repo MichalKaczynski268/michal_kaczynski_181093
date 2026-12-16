@@ -160,6 +160,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit('Nieprawidłowe żądanie.');
     }
 } else {
+    // GET tylko sprawdza, czy kod jest ważny (SELECT w KodJestWazny()) i pokazuje formularz.
+    // Nie zużywa kodu: robi to dopiero POST z UPDATE, który zeruje reset_token_hash.
+    // Dzięki temu samo otwarcie linku (np. przez skaner poczty lub podgląd linku)
+    // nie unieważnia kodu przed ustawieniem hasła.
     $kod = $_GET['token'] ?? null;
 
     if ($kod !== null) {
@@ -195,7 +199,7 @@ http_response_code($kodHttp);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= H($tytul) ?> — VolleyShop v1.7</title>
+    <title><?= H($tytul) ?> — VolleyShop v1.8</title>
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
